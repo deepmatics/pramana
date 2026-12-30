@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from pramana!")
+"""Pramana: a small business intelligence agent."""
