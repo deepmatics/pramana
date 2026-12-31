@@ -70,10 +70,11 @@ class AnalysisSession:
 
     def run_sql_query(self, sql: str) -> str:
         """Run one SELECT query and return the result as JSON text."""
+        
         with duckdb.connect(":memory:") as con:
-            con.register(TABLE_NAME, self.df)
             # Security: stop SQL from reading or writing files and URLs.
             con.execute("SET enable_external_access = false")
+            con.register(TABLE_NAME, self.df)
 
             statements = con.extract_statements(sql)
             if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:

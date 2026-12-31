@@ -18,8 +18,13 @@ class FakeClient:
         return self.replies.pop(0)
 
 
+def reply(content, stop_reason):
+    usage = Fake(input_tokens=1, output_tokens=1)
+    return Fake(stop_reason=stop_reason, content=content, model="fake", usage=usage)
+
+
 def text_reply(text, stop_reason="end_turn"):
-    return Fake(stop_reason=stop_reason, content=[Fake(type="text", text=text)])
+    return reply([Fake(type="text", text=text)], stop_reason)
 
 
 def dataset():
@@ -29,7 +34,7 @@ def dataset():
 def test_runs_the_requested_tool_then_returns_the_answer():
     tool_call = Fake(type="tool_use", id="1", name="run_sql_query",
                      input={"sql": "SELECT SUM(pay) FROM tbl"})
-    client = FakeClient(Fake(stop_reason="tool_use", content=[tool_call]), text_reply("30"))
+    client = FakeClient(reply([tool_call], "tool_use"), text_reply("30"))
 
     answer, charts = ask_agent(dataset(), "Total pay?", client)
 
