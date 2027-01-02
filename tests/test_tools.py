@@ -29,7 +29,8 @@ def test_unsafe_queries_are_refused(session, sql):
 
 
 def test_chart_from_last_result(session):
-    session.run_sql_query("SELECT team, pay FROM tbl")
+    _, sql_error = session.run_tool("run_sql_query", {"sql": "SELECT team, pay FROM tbl"})
+    assert not sql_error
 
     _, is_error = session.run_tool(
         "create_chart", {"chart_type": "bar", "x": "team", "y": "pay", "title": "Pay"}

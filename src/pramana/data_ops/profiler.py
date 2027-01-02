@@ -5,7 +5,10 @@ from itertools import combinations
 import duckdb
 import pandas as pd
 
-from pramana.config import TABLE_NAME
+from pramana.utils import get_project_root, load_yaml
+
+CONFIG_FILE = get_project_root() / "src" / "pramana" / "config.yaml"
+TABLE_NAME = load_yaml(CONFIG_FILE, as_namespace=True).sql.table_name
 
 NUMERIC_TYPES = (
     "TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT",

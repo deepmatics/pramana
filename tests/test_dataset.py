@@ -1,8 +1,7 @@
 import pandas as pd
 import pytest
 
-from pramana.dataset import Dataset
-
+from pramana.data_ops.ingest import Dataset
 
 def test_profile_is_built_automatically():
     df = pd.DataFrame({"team": ["a", "a", "b"], "pay": [10, 20, 30]})

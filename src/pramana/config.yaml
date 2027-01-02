@@ -1,0 +1,12 @@
+claude:
+  model: "claude-haiku-5-5"
+  max_tokens: 5000
+  max_turns: 6
+
+sql:
+  table_name: "tbl"
+  max_preview_rows: 50
+
+files:
+  default_data_path: "data/input/employee_attrition.csv"
+  output_dir: "data/output"

@@ -6,9 +6,14 @@ import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
 
-from pramana.agent import ask_agent
-from pramana.config import DEFAULT_DATA_PATH
-from pramana.dataset import Dataset
+from pramana.agents.analyst import ask_agent
+from pramana.utils import get_project_root, load_yaml
+from pramana.data_ops.ingest import Dataset
+
+root = get_project_root()
+cfg = load_yaml(root / "src" / "pramana" / "config.yaml", as_namespace=True)
+
+DATASET = Dataset.from_csv(root / cfg.files.default_data_path)
 
 # Streamlit runs this whole file again every time you click or type something.
 # Anything that must survive those reruns is kept in st.session_state.

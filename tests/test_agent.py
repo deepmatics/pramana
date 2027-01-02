@@ -2,8 +2,8 @@ from types import SimpleNamespace as Fake
 
 import pandas as pd
 
-from pramana.agent import ask_agent
-from pramana.dataset import Dataset
+from pramana.agents.analyst import ask_agent
+from pramana.data_ops.ingest import Dataset
 
 
 class FakeClient:

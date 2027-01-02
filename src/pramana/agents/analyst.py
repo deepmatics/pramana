@@ -1,27 +1,39 @@
-"""The agent loop: ask Claude, run the tools it requests, repeat until it answers.
+"""The BI analyst agent loop: ask Claude, run requested tools, repeat until answered.
 
 Each step is traced with the Langfuse SDK, which works with any LLM provider.
 If the Langfuse keys are not set, tracing does nothing and the agent works as usual.
 """
 
+from pathlib import Path
+
 import anthropic
 import plotly.graph_objects as go
+import yaml
 from langfuse import get_client
 
-from pramana.config import MAX_TOKENS, MAX_TURNS, MODEL, TABLE_NAME
-from pramana.dataset import Dataset
-from pramana.tools import TOOL_DEFINITIONS, AnalysisSession
+from pramana.data_ops import Dataset
+from pramana.tools import AnalysisSession, get_tools
+from pramana.utils import get_project_root, load_yaml
+
+root = get_project_root()
+cfg = load_yaml(root / "src" / "pramana" / "config.yaml", as_namespace=True)
 
 # "summarized" returns a readable summary of Claude's thinking; by default the text is empty.
 THINKING = {"type": "adaptive", "display": "summarized"}
+
+PROMPT_FILE = Path(__file__).with_name("prompts.yaml")
+MODEL = cfg.claude.model
+MAX_TOKENS = cfg.claude.max_tokens
+MAX_TURNS = cfg.claude.max_turns
+TABLE_NAME = cfg.sql.table_name
+ANALYST_TOOLS = get_tools("analyst")
 
 
 def ask_agent(
     dataset: Dataset,
     question: str,
     client: anthropic.Anthropic | None = None,  # tests pass in a fake one
-    ) -> tuple[str, list[go.Figure]]:
-    
+) -> tuple[str, list[go.Figure]]:
     """Answer a question about the dataset. Returns (answer text, charts)."""
     # open_telemetry=False: the SDK's own tracing would record every call a second time.
     client = client or anthropic.Anthropic(open_telemetry=False)
@@ -61,22 +73,22 @@ def _call_claude(client, system_prompt: str, messages: list[dict]):
     """One Claude call, traced. Another provider would get its own function like this one."""
     with get_client().start_as_current_observation(
         as_type="generation",
-        name="generate-response",  # no provider or model in the name, so it stays stable
+        name="generate-response",
         input=[{"role": "system", "content": system_prompt}, *messages],
         model_parameters={"max_tokens": MAX_TOKENS, "thinking": "adaptive, summarized"},
-        metadata={"tools": TOOL_DEFINITIONS},
+        metadata={"tools": ANALYST_TOOLS},
     ) as generation:
         response = client.messages.create(
             model=MODEL,
             max_tokens=MAX_TOKENS,
             system=system_prompt,
-            tools=TOOL_DEFINITIONS,
+            tools=ANALYST_TOOLS,
             messages=messages,
             thinking=THINKING,
         )
         generation.update(
             model=response.model,
-            output={"role": "assistant", "content": response.content},  # includes thinking
+            output={"role": "assistant", "content": response.content},
             usage_details={
                 "input": response.usage.input_tokens,
                 "output": response.usage.output_tokens,
@@ -87,20 +99,18 @@ def _call_claude(client, system_prompt: str, messages: list[dict]):
 
 
 def _build_system_prompt(dataset: Dataset) -> str:
-    """The standing instructions Claude receives with every call."""
-    # Only names and types are sent, to use fewer tokens than the full profile.
-    column_metadata = ", ".join(f'{c["name"]} ({c["dtype"]})' for c in dataset.profile["columns"])
+    """Load the prompt template from prompt.yaml and inject live dataset metadata."""
+    with PROMPT_FILE.open(encoding="utf-8") as f:
+        template = yaml.safe_load(f)["analyst"]["system_prompt"]
 
-    return f"""You are a senior Business Intelligence analyst. You answer questions about the dataset `{dataset.name}` (accessible in SQL as table `{TABLE_NAME}`).
-
-    COLUMNS: {column_metadata}
-
-    RULES:
-    1. Always call `run_sql_query` first to compute exact numbers. Never estimate or calculate mentally.
-    2. Always quote column names with double quotes (e.g., "MonthlyIncome") in SQL.
-    3. Aggregate data to <= 30 rows before calling `create_chart`.
-    4. Whenever the user asks for a visual, trend, breakdown, or comparison, call `create_chart` after querying.
-    5. End with a concise, executive summary citing the exact numbers returned by your query."""
+    column_metadata = ", ".join(
+        f'{c["name"]} ({c["dtype"]})' for c in dataset.profile["columns"]
+    )
+    return template.format(
+        dataset_name=dataset.name,
+        table_name=TABLE_NAME,
+        column_metadata=column_metadata,
+    )
 
 
 def _run_tools(session: AnalysisSession, response) -> list[dict]:
